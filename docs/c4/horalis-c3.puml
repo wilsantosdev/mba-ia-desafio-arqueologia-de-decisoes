@@ -6,6 +6,8 @@ LAYOUT_WITH_LEGEND()
 title Horalis - Diagrama de Componentes da Aplicação Laravel (C3 - Estado Atual)
 
 Container(nginx, "Proxy Reverso", "Nginx 1.27", "Encaminha requisições HTTP/FastCGI.")
+Container(scheduler, "Scheduler", "schedule:work", "Dispara lembretes:enfileirar a cada 10 min.")
+Container(worker, "Worker de Filas", "queue:work", "Consome jobs da fila notificacoes/default.")
 ContainerDb(postgres, "PostgreSQL 16", "AWS RDS", "Schema único public com tenant_id.")
 ContainerDb(redis, "Redis 7", "AWS ElastiCache", "Sessões HTTP, cache/locks e filas.")
 ContainerDb(s3, "Amazon S3 / S3Mock", "Object Storage", "Bucket privado horalis-anexos.")
@@ -13,7 +15,7 @@ System_Ext(whatsapp, "Meta WhatsApp Cloud API", "Canal principal de lembretes.")
 System_Ext(twilio, "Twilio SMS API", "Canal fallback de lembretes.")
 System_Ext(sentry, "Sentry", "Monitoramento de erros.")
 
-Container_Boundary(app, "Aplicação Web & API (PHP 8.2 / Laravel 10)") {
+Container_Boundary(app, "Aplicação Laravel (Imagem horalis-app:dev — PHP 8.2 / Laravel 10)") {
     Component(painel_ctrl, "Controllers do Painel & Views Blade", "Laravel Controllers / Blade", "LoginController, AgendaController, AgendamentoController, PacienteController, AnexoController, ProfissionalController, ListaEsperaController e /health.")
     Component(api_ctrl, "Controllers da API REST v1", "Laravel API / Sanctum / Resource", "AuthController, HorarioController, AgendamentoController e AgendamentoResource (/api/v1/*).")
     Component(tenancy, "Módulo Multi-Tenancy", "Middleware / Global Scope", "IdentificarTenant, TenantContext (singleton), trait BelongsToTenant e TenantScope.")
@@ -28,6 +30,8 @@ Container_Boundary(app, "Aplicação Web & API (PHP 8.2 / Laravel 10)") {
 
 Rel(nginx, painel_ctrl, "Roteia requisições web (routes/web.php)", "FastCGI")
 Rel(nginx, api_ctrl, "Roteia requisições REST (routes/api.php)", "FastCGI")
+Rel(scheduler, lembretes, "Executa EnfileirarLembretes sobre a mesma imagem Laravel", "Artisan CLI")
+Rel(worker, lembretes, "Executa EnviarLembreteAgendamento sobre a mesma imagem Laravel", "Queue Worker")
 
 Rel(painel_ctrl, tenancy, "Resolve clínica do usuário autenticado via middleware tenant")
 Rel(api_ctrl, tenancy, "Resolve clínica pelo dono do token Sanctum via middleware tenant")

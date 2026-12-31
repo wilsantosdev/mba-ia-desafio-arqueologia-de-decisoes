@@ -8,7 +8,7 @@
 
 ## Contexto
 
-Desde junho de 2019 (`33e9bfb`, `docs/ARQUITETURA.md`), exames e documentos enviados pela recepção nos agendamentos eram salvos no disco local do servidor (`storage/app/anexos`) e entregues por streaming através da aplicação Laravel (`GET /anexos/{id}`).
+Desde junho de 2019 (`33e9bfb`, `docs/ARQUITETURA.md`), exames e documentos enviados pela recepção nos agendamentos eram salvos no disco local do servidor (diretório de runtime `anexos` em storage local) e entregues por streaming através da aplicação Laravel (`GET /anexos/{id}`).
 
 Após a migração para a AWS ([ADR-008](ADR-008-migracao-para-infraestrutura-gerenciada-na-aws-e-scheduler-isolado.md)), Thiago Fonseca subiu a **segunda instância da aplicação** atrás do balanceador de carga no fim do dia `2021-08-09`. Na manhã seguinte (`2021-08-10`), a Clínica Movimento relatou que exames recém-enviados davam erro `404` ao abrir, e Marcos Teixeira reproduziu a falha de forma intermitente (uma vez sim, uma vez não). A causa foi imediata: o upload caía no disco local de uma instância e o download subsequente era roteado para a outra. A segunda instância precisou ser removida temporariamente até externalizar o estado local (anexos aqui e sessões em [ADR-010](ADR-010-centralizacao-de-sessoes-e-cache-no-redis.md)).
 
@@ -21,7 +21,7 @@ Após a migração para a AWS ([ADR-008](ADR-008-migracao-para-infraestrutura-ge
 
 Mover o armazenamento de anexos do disco local para o **Amazon S3** (emulado por MinIO inicialmente em `72295a3` e por Adobe S3Mock no `docker-compose.yml` atual) com **download via URL pré-assinada temporária**:
 - Bucket privado com bloqueio de acesso público, criptografia habilitada e role IAM restrita a `put`/`get` para a aplicação (`#arquitetura` `2021-08-10`).
-- Encapsulamento da lógica em `App\Anexos\ArmazenamentoAnexos`: grava objetos sob `tenants/{tenant_id}/agendamentos/{agendamento_id}/{uuid}.{ext}` preservando `ContentType` (`6ac7756`) e gera URLs pré-assinadas com validade de **10 minutos** (`VALIDADE_MINUTOS = 10`).
+- Encapsulamento da lógica em `App\Anexos\ArmazenamentoAnexos`: grava objetos sob a chave de bucket S3 "tenants/{tenant_id}/agendamentos/{agendamento_id}/{uuid}.{ext}" preservando `ContentType` (`6ac7756`) e gera URLs pré-assinadas com validade de **10 minutos** (`VALIDADE_MINUTOS = 10`).
 - `AnexoController::show` valida autenticação e escopo do tenant e responde com `redirect()->away($armazenamento->urlTemporaria($anexo))`.
 - Migração dos ~41 mil arquivos legados do disco local realizada via comando pontual `anexos:migrar-para-s3` (`220dd2e`, posteriormente removido em `d7a7363` após a conclusão e conferência em `2021-08-18` e `2021-08-19`).
 
@@ -40,7 +40,7 @@ Mover o armazenamento de anexos do disco local para o **Amazon S3** (emulado por
 ## Evidências
 
 - **Commits:**
-  - `33e9bfb` (`2019-06-07`) — implementação original em disco local (`storage/app/anexos`).
+  - `33e9bfb` (`2019-06-07`) — implementação original de upload de anexos em disco local.
   - `72295a3` (`2021-08-10`) — adição do disco S3, dependência Flysystem S3 e serviço S3 local no compose.
   - `1eec607` (`2021-08-11`) — `ArmazenamentoAnexos` com upload S3 e download via `temporaryUrl`.
   - `220dd2e` (`2021-08-12`) — comando `anexos:migrar-para-s3` para migração dos arquivos existentes.
